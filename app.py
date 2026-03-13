@@ -35,7 +35,22 @@ async def voice_chat(ws: WebSocket):
     await ws.accept()
 
     gemini = await start_gemini_ws()
-
+    child_context = """
+Student Name: Aarav
+Class: 6
+Math Score: 45 out of 100 (Weak)
+Science Score: 78 out of 100 (Good)
+Attendance: 82 percent
+Teacher Remark: Needs more practice in fractions
+"""
+    await gemini.send(json.dumps({
+    "realtimeInput": {
+        "text": (
+            "Remember this student progress information and use it to "
+            "answer all upcoming parent questions:\n" + child_context
+        )
+    }
+}))
     import time
     last_audio_time = time.time()
     turn_sent = False
@@ -69,10 +84,8 @@ async def voice_chat(ws: WebSocket):
                 if not turn_sent and time.time() - last_audio_time > 0.9:
 
                     await gemini.send(json.dumps({
-                        "realtimeInput": {
-                            "turnComplete": True
-                        }
-                    }))
+    "realtimeInput": {}
+}))
 
                     turn_sent = True
 
