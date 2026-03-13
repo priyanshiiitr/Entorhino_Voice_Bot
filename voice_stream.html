@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html>
+<body>
+
+<h2>Realtime Gyan Voice Bot</h2>
+<button onclick="start()">Start Talking</button>
+<p id="log"></p>
+
+<script>
+// Streams PCM little-endian chunks over WS for Gemini Live
+let ws;
+let audioContext;
+
+async function start() {
+    ws = new WebSocket("ws://127.0.0.1:8000/voice");
+    ws.binaryType = "arraybuffer";
+
+    ws.onmessage = async (event) => {
+
+        if (typeof event.data === "string") {
+            console.log("TEXT:", event.data);
+            return;
+        }
+
+        const arrayBuffer = event.data;
+
+        if (!window.audioCtx) {
+            window.audioCtx = new AudioContext({ sampleRate: 16000 });
+            window.playTime = window.audioCtx.currentTime;
+        }
+
+        const int16 = new Int16Array(arrayBuffer);
+        const float32 = new Float32Array(int16.length);
+
+        for (let i = 0; i < int16.length; i++) {
+            float32[i] = int16[i] / 32768;
+        }
+
+        const audioBuffer = audioCtx.createBuffer(
+            1,
+            float32.length,
+            16000
+        );
+
+        audioBuffer.copyToChannel(float32, 0);
+
+        const src = audioCtx.createBufferSource();
+        src.buffer = audioBuffer;
+        src.connect(audioCtx.destination);
+
+        if (window.playTime < audioCtx.currentTime) {
+            window.playTime = audioCtx.currentTime;
+        }
+
+        src.start(window.playTime);
+
+        window.playTime += audioBuffer.duration;
+    };
+
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+
+    // Force 16kHz context for PCM capture
+    audioContext = new AudioContext({ sampleRate: 16000 });
+    const source = audioContext.createMediaStreamSource(stream);
+    const processor = audioContext.createScriptProcessor(4096, 1, 1);
+
+    processor.onaudioprocess = (e) => {
+        const input = e.inputBuffer.getChannelData(0); // Float32 [-1,1]
+        const pcmBuffer = new ArrayBuffer(input.length * 2); // int16
+        const view = new DataView(pcmBuffer);
+        for (let i = 0; i < input.length; i++) {
+            let s = Math.max(-1, Math.min(1, input[i]));
+            view.setInt16(i * 2, s * 0x7fff, true); // little-endian
+        }
+        if (ws.readyState === WebSocket.OPEN) {
+            ws.send(pcmBuffer);
+        }
+    };
+
+    source.connect(processor);
+    processor.connect(audioContext.destination);
+}
+
+function log(msg) {
+    console.log(msg);
+    const el = document.getElementById("log");
+    el.textContent = msg;
+}
+
+</script>
+</body>
+</html>

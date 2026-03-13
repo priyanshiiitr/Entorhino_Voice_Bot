@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html>
+<body>
+
+<h2>Gyan Parent Voice Bot</h2>
+
+<button onclick="startListening()">🎤 Speak</button>
+<p id="output"></p>
+
+<script>
+
+let ws = new WebSocket("ws://127.0.0.1:8000/voice");
+
+ws.onmessage = (event)=>{
+    document.getElementById("output").innerText = event.data;
+
+    let speech = new SpeechSynthesisUtterance(event.data);
+    speech.lang = "hi-IN";
+    speechSynthesis.speak(speech);
+}
+
+function startListening(){
+
+    let rec = new webkitSpeechRecognition();
+    rec.lang = "en-IN";
+    rec.start();
+
+    rec.onresult = (e)=>{
+        let text = e.results[0][0].transcript;
+        ws.send(text);
+    }
+}
+
+</script>
+</body>
+</html>
